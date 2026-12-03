@@ -1,0 +1,51 @@
+name: Build Create Propulsion
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Extrair o ZIP do projeto
+        run: |
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Usando $ZIP"
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+          GRADLEW=$(find project -maxdepth 3 -name gradlew | head -n 1)
+          echo "PROJECT_DIR=$(dirname "$GRADLEW")" >> $GITHUB_ENV
+
+      - name: Compilar
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --stacktrace
+
+      - name: Enviar o JAR como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: createpropulsion-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          
